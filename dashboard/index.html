@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — pre-token protocols ranked by implied launch value</title>
+<meta name="description" content="A static radar over a sealed DefiLlama snapshot: protocols that record no token, ranked by probability-weighted implied launch value, each with a concrete farm plan.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#board">Skip to the board</a>
+<header class="hero">
+  <div class="hero-text">
+    <p class="eyebrow">Token Launch Radar</p>
+    <h1>Which pre-token protocol is worth farming next?</h1>
+    <p class="lede">Every protocol in the snapshot that records no token — and is not a wrapped, staked or
+      bridged product of one that already trades — ranked by what its launch would be worth, weighted by
+      how likely a launch is at all. Each row carries the steps to farm it.</p>
+    <p class="meta" id="snapshot-meta">Loading snapshot…</p>
+  </div>
+  <div class="radar" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="sweep"></span><span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span><span class="blip b4"></span></div>
+</header>
+
+<section class="stats" id="stats" aria-label="Coverage"></section>
+
+<section class="panel" aria-labelledby="start-here-h">
+  <div class="panel-head">
+    <h2 id="start-here-h">Start here: best first farms</h2>
+    <p>Highest readiness scores — launch odds, size, momentum and age combined. Rank is by implied value; readiness is where a small account's effort goes first.</p>
+  </div>
+  <div class="cards" id="start-here"></div>
+</section>
+
+<section class="panel" id="board" aria-labelledby="board-h">
+  <div class="panel-head">
+    <h2 id="board-h">The board</h2>
+    <p id="board-note">Ranked by probability-weighted implied launch value. Open any row for the model breakdown and its farm plan.</p>
+  </div>
+  <form class="controls" id="controls">
+    <label>Search
+      <input type="search" id="f-search" placeholder="Name, category or chain" autocomplete="off">
+    </label>
+    <label>Category
+      <select id="f-category"><option value="">All categories</option></select>
+    </label>
+    <label>Chain
+      <select id="f-chain"><option value="">All chains</option></select>
+    </label>
+    <label>Set
+      <select id="f-tier">
+        <option value="">Watchlist + radar finds</option>
+        <option value="watchlist">Watchlist only</option>
+        <option value="early">Radar finds only</option>
+      </select>
+    </label>
+    <label>Sort by
+      <select id="f-sort">
+        <option value="rank">Implied value (rank)</option>
+        <option value="gross">Gross launch value</option>
+        <option value="readiness">Readiness</option>
+        <option value="odds">Launch odds</option>
+        <option value="tvl">TVL</option>
+        <option value="momentum">7-day momentum</option>
+        <option value="age">Youngest first</option>
+      </select>
+    </label>
+    <label>Min. readiness <span id="f-ready-val">0</span>
+      <input type="range" id="f-ready" min="0" max="80" step="5" value="0">
+    </label>
+    <label class="check"><input type="checkbox" id="f-positive"> Positive 7-day momentum only</label>
+    <div class="control-actions">
+      <button type="button" id="f-reset">Reset filters</button>
+      <button type="button" id="export">Export view as CSV</button>
+    </div>
+  </form>
+  <p class="result-count" id="result-count" role="status"></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th scope="col">#</th><th scope="col">Protocol</th><th scope="col" class="num">Implied value</th>
+        <th scope="col" class="num">Gross value</th><th scope="col" class="num">Launch odds</th>
+        <th scope="col">Readiness</th><th scope="col" class="num">TVL</th><th scope="col" class="num">7d</th>
+        <th scope="col">Chains</th><th scope="col">Farm</th><th scope="col"><span class="sr">Detail</span></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="empty" id="empty" hidden>No protocol matches those filters. Loosen the search or reset the filters.</p>
+</section>
+
+<section class="panel" aria-labelledby="method-h">
+  <div class="panel-head">
+    <h2 id="method-h">How the value is derived</h2>
+    <p>Nothing here is a hand-kept list. Every factor is computed from the snapshot's own figures, so a fresh snapshot produces a fresh board.</p>
+  </div>
+  <div class="method-grid">
+    <div>
+      <h3>The formula</h3>
+      <p class="formula">implied value = TVL × peer multiple × momentum × maturity × chain breadth × launch odds</p>
+      <ul class="tight">
+        <li><strong>Peer multiple</strong> — median market-cap ÷ TVL of live-token protocols in the same category, winsorised and shrunk toward the global median when a category has few live peers. A lending market and a derivatives venue do not launch at the same valuation, and the snapshot's own live protocols say by how much.</li>
+        <li><strong>Momentum</strong> — 1 + clamp(7-day TVL change, −40%, +60%) × 0.35. Unreported change counts 0.98, a small missing-data discount.</li>
+        <li><strong>Maturity</strong> — 0.70 + 0.30 × (1 − e<sup>−age/540d</sup>); unknown age counts 0.82.</li>
+        <li><strong>Chain breadth</strong> — +1.5% per extra chain, capped at +9%.</li>
+        <li><strong>Launch odds</strong> — the category's token propensity (share of its protocols that already record a token) as a base rate, bent by age (a sweet spot: neither brand new nor long past launching) and by watchlist-scale TVL. This is why a giant risk curator that will probably never issue a token can rank below a smaller venue in a category where most peers already launched.</li>
+      </ul>
+      <p>Gross value (before launch odds) is shown on every row, and the board can be re-sorted by it. Readiness is a separate 0–100 farm-priority score and never changes the rank.</p>
+    </div>
+    <div>
+      <h3>Category calibration</h3>
+      <p id="calibration-note"></p>
+      <div class="table-wrap small">
+        <table>
+          <thead><tr><th scope="col">Category</th><th scope="col" class="num">Peer ×</th><th scope="col" class="num">Live peers</th><th scope="col" class="num">Token propensity</th></tr></thead>
+          <tbody id="categories"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="caveats">
+    <h3>Read this before farming anything</h3>
+    <ul class="tight">
+      <li>“Records no token” is what the snapshot says, not proof that none exists. A protocol may have a token its DefiLlama record does not carry, and a launch may never happen.</li>
+      <li>Implied value is this model's claim, not a forecast and not financial advice. TVL can be mercenary, inflated or one whale deep; the 7-day change is a single window, not a trend.</li>
+      <li>Farm plans assume one honestly used wallet. Splitting activity across wallets to chase allocations is exactly what sybil filters remove, and no plan here asks for it.</li>
+      <li>Capital figures are a sizing guide, not a recommendation. Never farm with money you cannot afford to lose, and verify every contract against the protocol's own site before signing.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <p id="footer-meta"></p>
+  <p>Static page, no network: the board is computed from the sealed snapshot at build time and rendered locally.</p>
+</footer>
+
+<div class="drawer-backdrop" id="backdrop" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-labelledby="drawer-title" role="dialog" aria-modal="true">
+  <button class="drawer-close" id="drawer-close" aria-label="Close detail view">×</button>
+  <div id="drawer-body"></div>
+</aside>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
