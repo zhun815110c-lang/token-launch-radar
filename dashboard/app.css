@@ -98,3 +98,77 @@ footer{max-width:1280px;margin:22px auto 0;color:var(--faint);font-size:13.5px}
   body{padding:0 12px 36px}
   .panel{padding:16px}
 }
+
+/* Evidence-first polish: compact masthead, funnel proof, sensitivity and plan economics. */
+.hero{padding:30px 0 4px;align-items:stretch}
+.hero-text{flex:1 1 auto}
+h1{font-size:clamp(34px,4vw,54px);max-width:13em}
+.lede{font-size:17px;max-width:58em}
+.hero-proof{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.hero-proof span{border:1px solid var(--line);background:rgba(18,37,68,.72);border-radius:999px;padding:6px 11px;color:var(--muted);font-size:13px}
+.hero-proof b{color:var(--teal)}
+.funnel-card{flex:0 0 390px;background:linear-gradient(160deg,#10264a,#0b1a33);border:1px solid #28507f;border-radius:18px;padding:18px;box-shadow:0 18px 44px rgba(0,0,0,.24)}
+.funnel-head{display:flex;justify-content:space-between;gap:12px;text-transform:uppercase;letter-spacing:.14em;font-size:12px;color:var(--muted);margin-bottom:12px}
+.funnel-head b{color:var(--amber);letter-spacing:0}
+.funnel-row{position:relative;display:grid;grid-template-columns:58px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(45,212,191,.14)}
+.funnel-row b{font-size:21px;text-align:right;font-variant-numeric:tabular-nums}
+.funnel-row span{color:var(--muted);font-size:13px}
+.funnel-row i{position:absolute;left:68px;bottom:2px;height:3px;border-radius:3px;background:var(--teal);opacity:.75}
+.funnel-row.live i{background:var(--amber)}.funnel-row.excluded i{background:var(--rose)}.funnel-row.watch i{background:var(--green)}
+.funnel-card p{color:var(--faint);font-size:12.5px;margin:12px 0 0}
+.stats{grid-template-columns:repeat(9,1fr);gap:9px;margin:16px auto}
+.stat{padding:11px 12px}.stat b{font-size:21px}.stat span{font-size:11.5px;line-height:1.3;display:block}
+.panel{padding:19px 22px;margin:14px auto}
+.cards{grid-template-columns:repeat(5,1fr)}
+.card{padding:13px}.card .signal{color:var(--teal);font-weight:650}
+.controls{grid-template-columns:1.25fr 1fr 1fr 1.15fr 1fr .9fr;gap:10px}
+.control-actions{grid-column:1/-1;justify-content:flex-end;margin-top:-2px}
+.controls .check{padding-bottom:0}
+thead th{position:sticky;top:0;background:var(--panel);z-index:2}
+.range{display:block;color:var(--faint);font-size:11.5px;font-weight:400;margin-top:2px;white-space:nowrap}
+.signalcell{min-width:170px}.signalcell b{display:block;font-size:13px;color:var(--teal)}
+.signalcell span,.subcell{display:block;color:var(--faint);font-size:12px;margin-top:2px}
+.live-calibration{margin-top:24px;border-top:1px solid var(--line);padding-top:18px}
+.panel-head.compact h3{margin:0 0 4px;font-size:18px}.panel-head.compact p{margin-bottom:12px}
+.why,.plan-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:10px 0}
+.why span,.plan-summary span{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px;color:var(--faint);font-size:12px}
+.why b,.plan-summary b{display:block;color:var(--text);font-size:15px;margin-bottom:2px}
+.rank-gap,.trigger{color:var(--muted);font-size:14px}
+.trigger{border-left:3px solid var(--amber);padding-left:11px}
+@media (max-width:1100px){.stats{grid-template-columns:repeat(3,1fr)}.cards{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.controls{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media (max-width:860px){.funnel-card{flex:auto;width:100%}.stats{grid-template-columns:repeat(2,1fr)}}
+
+/* Screenshot-density pass: cover shows funnel, picks and the first board rows together. */
+.hero{padding:22px 0 2px}
+h1{font-size:clamp(32px,3.55vw,46px);margin-bottom:10px}
+.lede{font-size:15.5px;line-height:1.45;margin-bottom:7px}
+.hero-proof{margin-top:11px}.hero-proof span{padding:5px 9px}
+.funnel-card{padding:14px 16px}.funnel-row{padding:5px 0}.funnel-row b{font-size:19px}.funnel-card p{margin-top:8px}
+.stats{margin:12px auto}.stat{padding:9px 11px}.stat b{font-size:19px}
+.panel{padding:16px 20px;margin:12px auto}.panel-head p{margin-bottom:11px}
+.card{padding:11px 12px}.card h3{font-size:17px;margin-bottom:3px}.card p{font-size:13px;line-height:1.38}.card .big{font-size:19px}
+.controls{grid-template-columns:1.2fr .95fr .95fr 1.1fr .95fr .85fr .9fr;align-items:end}
+.control-actions{grid-column:auto;justify-content:flex-end}
+.controls .check{font-size:12.5px;line-height:1.3}
+td{padding:7px 9px}
+.drawer{padding:22px 24px 34px}.drawer h2{font-size:26px}.drawer .sub{margin-bottom:12px}
+.metrics{gap:8px}.metric{padding:8px 10px}.metric b{font-size:18px}
+.drawer h3{margin:17px 0 7px}.breakdown{font-size:13.5px}.breakdown td{padding:5.5px 6px}
+@media (max-width:1100px){.controls{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.control-actions{grid-column:1/-1}}
+
+/* Final cover density: no duplicated stat band; board rows enter the first viewport. */
+.hero{padding-top:18px}h1{font-size:clamp(31px,3.25vw,43px)}
+.hero-proof{margin-top:9px}.funnel-row{padding:4px 0}
+.panel-head h2{font-size:22px}.panel-head p{font-size:14.5px}
+.cards{gap:10px}.card p{margin:1px 0}.card .big{margin:2px 0}
+.controls{grid-template-columns:1.15fr .9fr .9fr 1.05fr .9fr .8fr .85fr 132px;gap:8px}
+.controls input[type=search],.controls select{padding:8px 9px}
+.control-actions{flex-direction:column;gap:5px}.control-actions button{padding:5px 8px;font-size:13px;line-height:1.15}
+.result-count{margin:4px 0 6px}
+th{padding:6px 9px}td{padding:6px 9px}
+.proto b{font-size:15px}.bar{margin-top:3px}
+.signalcell{min-width:190px}
+@media (max-width:1100px){.controls{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.control-actions{flex-direction:row}}
+.hero-proof span{white-space:nowrap}
+.card p{font-size:12.8px}
+.panel{padding-top:14px;padding-bottom:14px}

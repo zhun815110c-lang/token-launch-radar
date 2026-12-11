@@ -28,19 +28,22 @@ $('footer-meta').textContent =
   'Implied values are this model’s claim, not a forecast.';
 
 const f = RADAR.funnel;
-const stats = [
-  [f.scanned.toLocaleString('en-US'), 'protocols scanned'],
-  [f.live_token.toLocaleString('en-US'), 'already record a token (calibration set)'],
-  [f.excluded_product.toLocaleString('en-US'), 'wrapped / staked / bridged products set aside'],
-  [f.ranked.toLocaleString('en-US'), 'pre-token protocols ranked'],
-  [f.watchlist + ' + ' + f.early, 'watchlist + radar finds below the floor'],
-  [money(f.total_implied_usd), 'total probability-weighted implied value'],
-  [money(f.median_implied_usd), 'median implied value'],
-  ['×' + RADAR.global_peer_multiple.toFixed(2), 'global peer multiple (mcap ÷ TVL)'],
+$('funnel-total').textContent = f.scanned.toLocaleString('en-US') + ' scanned';
+const funnelRows = [
+  [f.live_token, 'record a token · separated', 'live'],
+  [f.excluded_product, 'wrapped / staked / bridged · set aside', 'excluded'],
+  [f.ranked, 'pre-token protocols ranked', 'ranked'],
+  [f.watchlist, 'watchlist covered · ' + f.early + ' earlier finds', 'watch'],
 ];
-$('stats').innerHTML = stats.map(([v, label]) =>
-  '<div class="stat"><b>' + esc(v) + '</b><span>' + esc(label) + '</span></div>').join('');
-
+$('funnel').innerHTML = funnelRows.map(([n, label, cls]) =>
+  '<div class="funnel-row ' + cls + '"><b>' + n.toLocaleString('en-US') + '</b><span>' + esc(label) + '</span>' +
+  '<i style="width:' + Math.max(4, Math.round(100 * n / f.scanned)) + '%"></i></div>').join('');
+$('hero-proof').innerHTML =
+  '<span><b>' + f.watchlist + '/' + f.watchlist + '</b> watchlist covered</span>' +
+  '<span><b>' + f.calibration_peers + '</b> live valuation peers</span>' +
+  '<span><b>' + money(f.top10_implied_usd) + '</b> top-10 implied value</span>' +
+  '<span><b>0</b> live tokens ranked</span>' +
+  '<span><b>' + money(f.total_implied_usd) + '</b> total implied</span>';
 const startHere = [...rows].sort((a, b) => b.readiness - a.readiness || a.rank - b.rank).slice(0, 5);
 $('start-here').innerHTML = startHere.map((r) =>
   '<button type="button" class="card" data-slug="' + esc(r.slug) + '">' +
@@ -48,7 +51,8 @@ $('start-here').innerHTML = startHere.map((r) =>
   '<h3>' + esc(r.name) + '</h3>' +
   '<p class="big">' + money(r.implied_value_usd) + ' implied</p>' +
   '<p>' + esc(r.category || 'Uncategorised') + ' · ' + money(r.tvl_usd) + ' TVL · ' + pct(r.change_7d) + ' in 7d</p>' +
-  '<p>Launch odds ' + Math.round(r.launch_odds * 100) + '% · farm from $' + r.capital_usd + ' · ' + esc(r.effort) + ' effort</p>' +
+  '<p class="signal">' + esc(r.signal) + ' · conf. ' + r.confidence + '</p>' +
+  '<p>' + money(r.implied_low_usd) + '–' + money(r.implied_high_usd) + ' · odds ' + Math.round(r.launch_odds * 100) + '% · farm $' + r.capital_usd + '+' + r.plan.estimated_gas_usd + ' gas/' + r.plan.hold_days + 'd</p>' +
   '</button>').join('');
 
 /* ---------- category calibration ---------- */
@@ -59,6 +63,13 @@ $('calibration-note').textContent =
 $('categories').innerHTML = RADAR.categories.map((c) =>
   '<tr><td>' + esc(c.category) + '</td><td class="num">×' + c.peer_multiple.toFixed(2) + '</td>' +
   '<td class="num">' + c.live_peers + '</td><td class="num">' + Math.round(c.propensity * 100) + '%</td></tr>').join('');
+
+$('live-note').textContent = 'The ' + f.calibration_peers + ' usable peers are live-token protocols with a recorded market cap, excluding wrapped/staked/bridged products. Largest 24 shown; category medians use every usable peer, then shrink on the log scale.';
+$('live-peers').innerHTML = RADAR.live_peers.map((r) =>
+  '<tr><td><b>' + esc(r.name) + '</b><span class="subcell">' + esc(r.chains.slice(0, 3).join(', ')) + '</span></td>' +
+  '<td>' + esc(r.category || 'Uncategorised') + '</td><td class="num">' + money(r.mcap_usd) + '</td>' +
+  '<td class="num">' + money(r.tvl_usd) + '</td><td class="num">×' + r.multiple.toFixed(3) + '</td>' +
+  '<td class="num">' + pct(r.change_7d) + '</td></tr>').join('');
 
 /* ---------- filters ---------- */
 const categories = [...new Set(rows.map((r) => r.category || 'Uncategorised'))].sort();
@@ -117,15 +128,15 @@ function rowHtml(r) {
     '<td class="rankcell">' + r.rank + '</td>' +
     '<td class="proto"><b>' + esc(r.name) + badge + '</b><span>' + esc(r.category || 'Uncategorised') +
       (r.age_days === null ? '' : ' · tracked ' + r.age_days + 'd') + '</span></td>' +
-    '<td class="num"><b>' + money(r.implied_value_usd) + '</b><div class="bar"><i style="width:' +
+    '<td class="num"><b>' + money(r.implied_value_usd) + '</b><span class="range">' + money(r.implied_low_usd) + '–' + money(r.implied_high_usd) + '</span><div class="bar"><i style="width:' +
       Math.max(2, Math.round(100 * Math.sqrt(r.implied_value_usd / maxImplied))) + '%"></i></div></td>' +
     '<td class="num">' + money(r.gross_value_usd) + '</td>' +
     '<td class="num">' + Math.round(r.launch_odds * 100) + '%</td>' +
     '<td><div class="ready"><span>' + r.readiness + '</span><div class="bar"><i style="width:' + r.readiness + '%"></i></div></div></td>' +
     '<td class="num">' + money(r.tvl_usd) + '</td>' +
     '<td class="num">' + change + '</td>' +
-    '<td class="chains">' + esc(r.chains.slice(0, 3).join(', ') + (r.chains.length > 3 ? ' +' + (r.chains.length - 3) : '')) + '</td>' +
-    '<td>$' + r.capital_usd + '<br><span class="dim">' + esc(r.effort) + ' effort</span></td>' +
+    '<td class="signalcell"><b>' + esc(r.signal) + '</b><span>confidence ' + r.confidence + ' · ' + esc(r.chains.slice(0, 2).join(', ') + (r.chains.length > 2 ? ' +' + (r.chains.length - 2) : '')) + '</span></td>' +
+    '<td>$' + r.capital_usd + ' + ~$' + r.plan.estimated_gas_usd + ' gas<br><span class="dim">' + r.plan.hold_days + 'd · ' + r.plan.actions + ' actions</span></td>' +
     '<td><button type="button" data-open="' + esc(r.slug) + '">Plan</button></td></tr>';
 }
 
@@ -145,6 +156,17 @@ function openDetail(slug) {
   if (!r) return;
   lastFocus = document.activeElement;
   const m = r.model;
+  const above = rows[r.rank - 2];
+  const below = rows[r.rank];
+  const gapAbove = above ? Math.max(0, above.implied_value_usd - r.implied_value_usd) : 0;
+  const gapBelow = below ? Math.max(0, r.implied_value_usd - below.implied_value_usd) : 0;
+  const drivers = [
+    [r.tvl_usd >= 500_000_000 ? 'institutional-scale TVL' : r.tvl_usd >= 50_000_000 ? 'watchlist-scale TVL' : 'early-stage TVL', money(r.tvl_usd)],
+    ['launch odds', Math.round(r.launch_odds * 100) + '%'],
+    ['category peer multiple', '×' + m.peer_multiple.toFixed(3) + ' from ' + m.peer_count + ' live peers'],
+    ['7-day momentum', pct(r.change_7d)],
+    ['evidence confidence', r.confidence + '/100 (' + r.confidence_label + ')'],
+  ];
   const breakdown = [
     ['TVL', fullMoney(r.tvl_usd)],
     ['Peer multiple (' + esc(r.category || 'Uncategorised') + ', ' + m.peer_count + ' live peers)', '×' + m.peer_multiple.toFixed(3)],
@@ -154,6 +176,8 @@ function openDetail(slug) {
     ['Gross launch value', fullMoney(r.gross_value_usd)],
     ['Launch odds (category propensity ' + Math.round(m.category_propensity * 100) + '%)', Math.round(r.launch_odds * 100) + '%'],
     ['Implied value (probability-weighted)', fullMoney(r.implied_value_usd)],
+    ['Sensitivity range (multiple band × odds ±8 pts)', money(r.implied_low_usd) + '–' + money(r.implied_high_usd)],
+    ['Peer band used', '×' + m.peer_multiple_low.toFixed(3) + '–×' + m.peer_multiple_high.toFixed(3) + (m.raw_peer_median === null ? ' · no raw category median' : ' · raw median ×' + m.raw_peer_median.toFixed(3))],
   ];
   $('drawer-body').innerHTML =
     '<p class="eyebrow">Rank #' + r.rank + ' · ' + (r.tier === 'watchlist' ? 'watchlist' : 'radar find') + '</p>' +
@@ -170,7 +194,16 @@ function openDetail(slug) {
     '</div>' +
     '<h3>Model breakdown</h3><table class="breakdown">' +
     breakdown.map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('') + '</table>' +
-    '<h3>Farm plan</h3><ol class="steps">' +
+    '<h3>Why it ranks here</h3><div class="why">' +
+    drivers.map(([k, v]) => '<span><b>' + esc(v) + '</b>' + esc(k) + '</span>').join('') + '</div>' +
+    '<p class="rank-gap">' + (above ? money(gapAbove) + ' behind #' + above.rank + ' ' + esc(above.name) : 'Board leader') +
+    (below ? ' · ' + money(gapBelow) + ' ahead of #' + below.rank + ' ' + esc(below.name) : '') +
+    '. A higher peer multiple, stronger momentum or higher launch odds moves it up; the sensitivity range shows how much room the evidence leaves.</p>' +
+    '<h3>Farm plan</h3><div class="plan-summary">' +
+    '<span><b>$' + r.capital_usd + '</b>capital</span><span><b>~$' + r.plan.estimated_gas_usd + '</b>estimated gas</span>' +
+    '<span><b>' + r.plan.hold_days + ' days</b>minimum hold</span><span><b>' + r.plan.actions + '</b>planned actions</span>' +
+    '<span><b>' + r.plan.active_minutes + ' min</b>active time</span></div>' +
+    '<p class="trigger"><b>Review trigger:</b> ' + esc(r.plan.review_trigger) + '</p><ol class="steps">' +
     r.farm_steps.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>' +
     '<p class="note">One honestly used wallet, sized so a total loss is survivable. “Records no token” is the snapshot’s ' +
     'record, not proof none exists, and a launch may never happen. Verify contracts against the protocol’s own site before signing.</p>' +
@@ -238,9 +271,11 @@ function applyHash() {
   if (params.get('tier')) $('f-tier').value = params.get('tier');
   if (params.get('q')) $('f-search').value = params.get('q');
   if (params.get('sort')) $('f-sort').value = params.get('sort');
+  if (params.get('ready')) $('f-ready').value = params.get('ready');
+  if (params.get('positive')) $('f-positive').checked = params.get('positive') === '1';
   render();
   const detail = params.get('detail');
-  if (detail) openDetail(detail);
+  if (detail) openDetail(detail); else closeDetail();
 }
 window.addEventListener('hashchange', applyHash);
 applyHash();

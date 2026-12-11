@@ -11,22 +11,25 @@
 <a class="skip" href="#board">Skip to the board</a>
 <header class="hero">
   <div class="hero-text">
-    <p class="eyebrow">Token Launch Radar</p>
-    <h1>Which pre-token protocol is worth farming next?</h1>
-    <p class="lede">Every protocol in the snapshot that records no token — and is not a wrapped, staked or
-      bridged product of one that already trades — ranked by what its launch would be worth, weighted by
-      how likely a launch is at all. Each row carries the steps to farm it.</p>
+    <p class="eyebrow">Token Launch Radar · sealed snapshot</p>
+    <h1>Find the launch before the market prices it.</h1>
+    <p class="lede">Every protocol that records no token — excluding wrapped, staked and bridged products of tokens
+      that already trade — ranked by probability-weighted implied launch value, with the evidence, uncertainty
+      and farm plan behind each rank.</p>
     <p class="meta" id="snapshot-meta">Loading snapshot…</p>
+    <div class="hero-proof" id="hero-proof" aria-label="Coverage proof"></div>
   </div>
-  <div class="radar" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="sweep"></span><span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span><span class="blip b4"></span></div>
+  <div class="funnel-card" aria-label="Snapshot funnel">
+    <div class="funnel-head"><span>Snapshot funnel</span><b id="funnel-total">—</b></div>
+    <div id="funnel"></div>
+    <p>Live-token protocols calibrate the model. They are never mixed into the pre-token ranking.</p>
+  </div>
 </header>
-
-<section class="stats" id="stats" aria-label="Coverage"></section>
 
 <section class="panel" aria-labelledby="start-here-h">
   <div class="panel-head">
     <h2 id="start-here-h">Start here: best first farms</h2>
-    <p>Highest readiness scores — launch odds, size, momentum and age combined. Rank is by implied value; readiness is where a small account's effort goes first.</p>
+    <p>Highest readiness, not merely highest value: launch odds, size, momentum and age combined, with the plan cost and evidence quality on each card.</p>
   </div>
   <div class="cards" id="start-here"></div>
 </section>
@@ -34,7 +37,7 @@
 <section class="panel" id="board" aria-labelledby="board-h">
   <div class="panel-head">
     <h2 id="board-h">The board</h2>
-    <p id="board-note">Ranked by probability-weighted implied launch value. Open any row for the model breakdown and its farm plan.</p>
+    <p id="board-note">Ranked by probability-weighted implied value. The range under each value moves the peer multiple and launch odds together; open a row for why it ranks there.</p>
   </div>
   <form class="controls" id="controls">
     <label>Search
@@ -80,7 +83,7 @@
         <th scope="col">#</th><th scope="col">Protocol</th><th scope="col" class="num">Implied value</th>
         <th scope="col" class="num">Gross value</th><th scope="col" class="num">Launch odds</th>
         <th scope="col">Readiness</th><th scope="col" class="num">TVL</th><th scope="col" class="num">7d</th>
-        <th scope="col">Chains</th><th scope="col">Farm</th><th scope="col"><span class="sr">Detail</span></th>
+        <th scope="col">Signal</th><th scope="col">Farm plan</th><th scope="col"><span class="sr">Detail</span></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -98,7 +101,8 @@
       <h3>The formula</h3>
       <p class="formula">implied value = TVL × peer multiple × momentum × maturity × chain breadth × launch odds</p>
       <ul class="tight">
-        <li><strong>Peer multiple</strong> — median market-cap ÷ TVL of live-token protocols in the same category, winsorised and shrunk toward the global median when a category has few live peers. A lending market and a derivatives venue do not launch at the same valuation, and the snapshot's own live protocols say by how much.</li>
+        <li><strong>Peer multiple</strong> — median market-cap ÷ TVL of live-token protocols in the same category, winsorised to ×0.02–×1.50 and shrunk toward the global median on the log scale with ten phantom peers. A one-peer category therefore stays near the global figure instead of inheriting one outlier.</li>
+        <li><strong>Sensitivity + confidence</strong> — every row carries a low/high value from moving the category multiple across its uncertainty band and launch odds by ±8 points. Confidence separately grades peer depth, category depth and missing age/momentum fields; it never changes rank.</li>
         <li><strong>Momentum</strong> — 1 + clamp(7-day TVL change, −40%, +60%) × 0.35. Unreported change counts 0.98, a small missing-data discount.</li>
         <li><strong>Maturity</strong> — 0.70 + 0.30 × (1 − e<sup>−age/540d</sup>); unknown age counts 0.82.</li>
         <li><strong>Chain breadth</strong> — +1.5% per extra chain, capped at +9%.</li>
@@ -115,6 +119,18 @@
           <tbody id="categories"></tbody>
         </table>
       </div>
+    </div>
+  </div>
+  <div class="live-calibration">
+    <div class="panel-head compact">
+      <h3>Live-token calibration set</h3>
+      <p id="live-note"></p>
+    </div>
+    <div class="table-wrap small">
+      <table>
+        <thead><tr><th scope="col">Live peer</th><th scope="col">Category</th><th scope="col" class="num">Market cap</th><th scope="col" class="num">TVL</th><th scope="col" class="num">Mcap ÷ TVL</th><th scope="col" class="num">7d</th></tr></thead>
+        <tbody id="live-peers"></tbody>
+      </table>
     </div>
   </div>
   <div class="caveats">

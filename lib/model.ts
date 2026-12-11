@@ -11,10 +11,12 @@
 // Implied value is probability-weighted, and every factor comes from the snapshot itself:
 //
 //   peer multiple   median market-cap / TVL of live-token protocols in the same category,
-//                   winsorised and shrunk toward the global median when the category is thin,
-//                   clamped to [0.04, 0.90]. A flat multiple would pretend a lending market
-//                   and a derivatives venue launch at the same valuation; the snapshot's own
-//                   live protocols say otherwise.
+//                   winsorised to [0.02, 1.5] and shrunk toward the global median on the log
+//                   scale (ten phantom peers), clamped to [0.04, 0.90]. A flat multiple would
+//                   pretend a lending market and a derivatives venue launch at the same
+//                   valuation; the snapshot's own live protocols say otherwise. Each row also
+//                   carries a sensitivity band and an evidence-confidence score, so a thin
+//                   category is visible instead of silently trusted.
 //   gross value     TVL x peer multiple x momentum x maturity x chain breadth
 //   momentum        1 + clamp(change_7d, -40, 60) / 100 x 0.35   (unreported: 0.98)
 //   maturity        0.70 + 0.30 x (1 - exp(-age_days / 540))      (age unknown: 0.82)
@@ -57,7 +59,7 @@ export interface Snapshot {
   watchlist: string[];
 }
 
-export const MODEL_VERSION = 'radar-2-peer-calibrated';
+export const MODEL_VERSION = 'radar-3-evidence-weighted';
 
 export interface CategoryStat {
   category: string;
@@ -66,6 +68,9 @@ export interface CategoryStat {
   propensity: number;
   live_peers: number;
   peer_multiple: number;
+  raw_peer_median: number | null;
+  peer_multiple_low: number;
+  peer_multiple_high: number;
 }
 
 export interface BoardRow {
@@ -85,8 +90,23 @@ export interface BoardRow {
   readiness: number;
   capital_usd: number;
   effort: 'low' | 'medium' | 'high';
+  confidence: number;
+  confidence_label: 'high' | 'medium' | 'low';
+  implied_low_usd: number;
+  implied_high_usd: number;
+  signal: string;
+  plan: {
+    hold_days: number;
+    actions: number;
+    active_minutes: number;
+    estimated_gas_usd: number;
+    review_trigger: string;
+  };
   model: {
     peer_multiple: number;
+    peer_multiple_low: number;
+    peer_multiple_high: number;
+    raw_peer_median: number | null;
     peer_count: number;
     category_propensity: number;
     momentum_multiplier: number;
@@ -105,6 +125,19 @@ export interface Funnel {
   early: number;
   total_implied_usd: number;
   median_implied_usd: number;
+  calibration_peers: number;
+  top10_implied_usd: number;
+}
+
+export interface LivePeer {
+  slug: string;
+  name: string;
+  category: string | null;
+  chains: string[];
+  tvl_usd: number;
+  mcap_usd: number;
+  multiple: number;
+  change_7d: number | null;
 }
 
 export interface RadarData {
@@ -115,6 +148,7 @@ export interface RadarData {
   global_peer_multiple: number;
   funnel: Funnel;
   categories: CategoryStat[];
+  live_peers: LivePeer[];
   rows: BoardRow[];
 }
 
@@ -188,7 +222,9 @@ export function categoryStats(snapshot: Snapshot): { stats: Map<string, Category
     bucket.total += 1;
     if (!recordsNoToken(p)) bucket.withToken += 1;
     if (p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0 && !isProductOfLiveToken(p)) {
-      const ratio = clamp(p.mcap_usd / p.tvl_usd, 0.01, 2.5);
+      // Market-cap/TVL is multiplicative and heavily right-skewed. Winsorise the tails before
+      // any median is taken so a tiny-TVL token cannot price an entire category.
+      const ratio = clamp(p.mcap_usd / p.tvl_usd, 0.02, 1.5);
       bucket.ratios.push(ratio);
       liveRatios.push(ratio);
     }
@@ -197,19 +233,31 @@ export function categoryStats(snapshot: Snapshot): { stats: Map<string, Category
   const stats = new Map<string, CategoryStat>();
   for (const [category, bucket] of byCategory) {
     const peers = bucket.ratios.length;
-    // Shrink a thin category's median toward the global median: twelve phantom peers at the
-    // global figure, so one or two outliers cannot set a whole category's valuation. A
-    // category with a single live peer is mostly the global figure, as it should be.
-    const shrunk = peers === 0
+    const rawMedian = peers === 0 ? null : median(bucket.ratios);
+    // Empirical-Bayes shrinkage on the log scale: ten phantom peers at the global median.
+    // Log space is the honest geometry for a multiple — a 4x outlier and a 0.25x outlier are
+    // equally far from the centre — and a one-peer category stays close to the global figure
+    // instead of inheriting that peer's valuation.
+    const shrunk = rawMedian === null
       ? globalMultiple
-      : (peers * median(bucket.ratios) + 12 * globalMultiple) / (peers + 12);
+      : Math.exp((peers * Math.log(rawMedian) + 10 * Math.log(globalMultiple)) / (peers + 10));
+    const peerMultiple = clamp(shrunk, 0.04, 0.9);
+    // A deliberately plain uncertainty band: thin categories and dispersed peer ratios widen
+    // it. It is a sensitivity range for the reader, not a statistical confidence interval.
+    const logSpread = peers < 2
+      ? 0.85
+      : Math.sqrt(bucket.ratios.reduce((sum, r) => sum + (Math.log(r) - Math.log(rawMedian!)) ** 2, 0) / peers);
+    const halfWidth = clamp(0.2 + logSpread / Math.sqrt(peers + 3), 0.28, 0.6);
     stats.set(category, {
       category,
       protocols: bucket.total,
       with_token: bucket.withToken,
       propensity: round4((bucket.withToken + 2) / (bucket.total + 4)),
       live_peers: peers,
-      peer_multiple: round4(clamp(shrunk, 0.04, 0.9)),
+      peer_multiple: round4(peerMultiple),
+      raw_peer_median: rawMedian === null ? null : round4(rawMedian),
+      peer_multiple_low: round4(clamp(peerMultiple * Math.exp(-halfWidth), 0.02, 1.2)),
+      peer_multiple_high: round4(clamp(peerMultiple * Math.exp(halfWidth), 0.03, 1.5)),
     });
   }
   return { stats, globalMultiple: round4(globalMultiple) };
@@ -315,6 +363,43 @@ function cadenceFor(age: number | null, odds: number): { holdDays: number; caden
   return { holdDays: 45, cadence: 'one qualifying action every two weeks' };
 }
 
+
+/** Evidence quality, kept apart from value: peer depth and missing fields, never name-based. */
+export function confidenceScore(p: SnapshotProtocol, stat: CategoryStat, age: number | null): number {
+  const peerDepth = clamp(stat.live_peers / 16, 0, 1);
+  const categoryDepth = clamp(stat.protocols / 60, 0, 1);
+  const completeness = (age === null ? 0 : 0.55) + (p.change_7d === null ? 0 : 0.45);
+  return Math.round(92 * clamp(0.48 * peerDepth + 0.24 * categoryDepth + 0.28 * completeness, 0, 1));
+}
+
+function signalFor(p: SnapshotProtocol, odds: number, age: number | null, confidence: number): string {
+  if (odds >= 0.65 && p.change_7d !== null && p.change_7d > 5) return 'High odds + momentum';
+  if (odds >= 0.65) return 'High launch odds';
+  if (p.tvl_usd >= 500_000_000 && odds < 0.4) return 'Scale, lower odds';
+  if (age !== null && age < 180 && p.tvl_usd >= 50_000_000) return 'Young and already scaled';
+  if (p.change_7d !== null && p.change_7d > 15) return 'Momentum breakout';
+  if (confidence < 35) return 'Thin calibration';
+  if (p.chains.length >= 8) return 'Broad chain footprint';
+  return 'Steady pre-token base';
+}
+
+function planEconomics(p: SnapshotProtocol, age: number | null, odds: number) {
+  const chain = farmChain(p);
+  const { holdDays, cadence } = cadenceFor(age, odds);
+  const weekly = cadence.includes('every week');
+  const actions = 2 + Math.ceil(holdDays / (weekly ? 7 : 14)) + Math.ceil(holdDays / 30);
+  const gasEach = chain === 'Ethereum' ? 10 : chain === 'Bitcoin' ? 4 : 0.6;
+  return {
+    hold_days: holdDays,
+    actions,
+    active_minutes: 25 + actions * 10,
+    estimated_gas_usd: Math.round(actions * gasEach * 10) / 10,
+    review_trigger: p.change_7d !== null && p.change_7d < -10
+      ? 'Re-underwrite immediately if TVL falls another 15% or withdrawals slow.'
+      : 'Re-underwrite if TVL falls 25% from the snapshot, a venue is exploited, or rewards terms change.',
+  };
+}
+
 /**
  * A concrete farm plan derived from the protocol's own record: category action, cheapest
  * usable chain, capital tier, cadence, holding window, safety checks and claim hygiene.
@@ -327,9 +412,10 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, odds: number,
   const steps = [
     `Start with one fresh wallet holding only the $${capital} farm capital plus gas money, back up its seed phrase offline, and verify every contract address against ${p.name}'s own site or docs before signing anything. Cost: ${gas}. Time: 10 minutes.`,
     `${coreAction(p, capital, chain)} Cost: $${capital} of capital plus ${gas}. Time: 15 minutes to set up.`,
+    `Use the snapshot as your baseline, not a promise: ${p.name} records $${Math.round(p.tvl_usd / 1_000_000)}M TVL${p.change_7d === null ? ' with no reported 7-day change' : ` and ${p.change_7d >= 0 ? '+' : ''}${p.change_7d.toFixed(1)}% TVL change over 7 days`}${age === null ? '' : ` after ${age} days tracked`}. Screenshot or log that baseline so later points, TVL moves and claim terms can be judged against evidence. Cost: nothing. Time: 5 minutes.`,
     `Keep a rhythm of ${cadence} (a deposit top-up, swap, borrow-and-repay, vote or trade, whichever the protocol counts) from the same wallet, and join its official community channels under the same identity if it runs quests or a points programme. Cost: ${gas} each time. Time: 10 minutes per action.`,
     `Hold the position for at least ${holdDays} days so the wallet appears in more than one snapshot window, and do not split the activity across extra wallets: one honestly used account is what survives sybil filters. Cost: the $${capital} stays deployed. Time: ${holdDays} days.`,
-    `Once a month, review the position: check the protocol's TVL trend, any points or rewards page it publishes, and your token approvals, revoking allowances you no longer need. Cost: ${gas} if you revoke. Time: 15 minutes a month.`,
+    `Once a month, review the position against the baseline: check TVL trend, any points or rewards page it publishes, withdrawal liquidity, and token approvals, revoking allowances you no longer need. Exit or halve the position if TVL falls 25%, withdrawals slow, or the underlying venue is exploited. Cost: ${gas} if you revoke. Time: 15 minutes a month.`,
     `If a token or claim is announced, claim only from links the protocol itself publishes, never from direct messages or search ads, and expect a claim window rather than a single day. Cost: no fee to check; never pay to claim. Time: 10 minutes.`,
     `Keep a farm log (wallet, dates, amounts, transaction hashes) so the position can be repeated, unwound, or reported for tax; when you exit, withdraw to the same wallet and record the final balance. Cost: nothing but the log. Time: 5 minutes per entry.`,
   ];
@@ -357,7 +443,13 @@ export function buildRadar(snapshot: Snapshot): RadarData {
     const odds = launchOdds(p, stat, age, snapshot.floor_usd);
     const implied = Math.max(1, Math.round(gross * odds));
     const capital = capitalFor(p, odds);
-    return { p, stat, age, momentum, maturity, breadth, gross, odds, implied, capital };
+    const confidence = confidenceScore(p, stat, age);
+    const base = p.tvl_usd * momentum * maturity * breadth;
+    // Sensitivity moves both uncertain inputs at once: peer multiple across its category
+    // band and launch odds by a fixed ±8 points. The rank uses the base case only.
+    const impliedLow = Math.max(1, Math.round(base * stat.peer_multiple_low * clamp(odds - 0.08, 0.03, 0.95)));
+    const impliedHigh = Math.max(implied, Math.round(base * stat.peer_multiple_high * clamp(odds + 0.08, 0.03, 0.95)));
+    return { p, stat, age, momentum, maturity, breadth, gross, odds, implied, impliedLow, impliedHigh, capital, confidence };
   });
   scored.sort((a, b) => b.implied - a.implied || b.p.tvl_usd - a.p.tvl_usd || (a.p.slug < b.p.slug ? -1 : 1));
 
@@ -378,8 +470,17 @@ export function buildRadar(snapshot: Snapshot): RadarData {
     readiness: readinessScore(s.p, s.odds, s.age),
     capital_usd: s.capital,
     effort: effortFor(s.p.category),
+    confidence: s.confidence,
+    confidence_label: s.confidence >= 65 ? 'high' : s.confidence >= 40 ? 'medium' : 'low',
+    implied_low_usd: Math.min(s.implied, s.impliedLow),
+    implied_high_usd: s.impliedHigh,
+    signal: signalFor(s.p, s.odds, s.age, s.confidence),
+    plan: planEconomics(s.p, s.age, s.odds),
     model: {
       peer_multiple: s.stat.peer_multiple,
+      peer_multiple_low: s.stat.peer_multiple_low,
+      peer_multiple_high: s.stat.peer_multiple_high,
+      raw_peer_median: s.stat.raw_peer_median,
       peer_count: s.stat.live_peers,
       category_propensity: s.stat.propensity,
       momentum_multiplier: round4(s.momentum),
@@ -394,6 +495,26 @@ export function buildRadar(snapshot: Snapshot): RadarData {
   const categories = [...stats.values()]
     .filter((s) => rows.some((r) => (r.category ?? 'Uncategorised') === s.category))
     .sort((a, b) => b.protocols - a.protocols);
+  // The live-token calibration set, shown separately and never ranked: the largest usable
+  // peers (recorded market cap, not a wrapped/staked/bridged product) with the exact
+  // market-cap/TVL multiple each contributes before winsorisation and shrinkage.
+  const livePeers: LivePeer[] = snapshot.protocols
+    .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0 && !isProductOfLiveToken(p))
+    .sort((a, b) => b.mcap_usd! - a.mcap_usd! || (a.slug < b.slug ? -1 : 1))
+    .slice(0, 24)
+    .map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      category: p.category,
+      chains: p.chains,
+      tvl_usd: p.tvl_usd,
+      mcap_usd: p.mcap_usd!,
+      multiple: round4(p.mcap_usd! / p.tvl_usd),
+      change_7d: p.change_7d,
+    }));
+  const calibrationPeers = snapshot.protocols.filter(
+    (p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0 && !isProductOfLiveToken(p),
+  ).length;
   return {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -409,8 +530,11 @@ export function buildRadar(snapshot: Snapshot): RadarData {
       early: rows.filter((r) => r.tier === 'early').length,
       total_implied_usd: impliedValues.reduce((a, b) => a + b, 0),
       median_implied_usd: Math.round(median(impliedValues)),
+      calibration_peers: calibrationPeers,
+      top10_implied_usd: impliedValues.slice(0, 10).reduce((a, b) => a + b, 0),
     },
     categories,
+    live_peers: livePeers,
     rows,
   };
 }
